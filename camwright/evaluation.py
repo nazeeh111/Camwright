@@ -6,6 +6,7 @@ import json
 import zipfile
 
 from . import __version__, curve_export, geometry
+from .pressure import pressure_guide
 from .project import compact_result, derived, identity, preview, validate_project, parse_json
 
 CHECK_BUDGET = 2048
@@ -46,6 +47,7 @@ def calculate(operation, project, project_id=None, *, check_budget=CHECK_BUDGET,
     if operation == "check":
         return {"project_id": current_id, "result": compact_result(checks, project),
                 "derived": derived(project), "preview": preview(project),
+                "pressure_guide": pressure_guide(project),
                 "implementation_version": __version__,
                 "check_limits": {"interval_budget_per_condition": check_budget,
                                  "maximum_subdivision_depth": 24}}

@@ -85,7 +85,10 @@ def main(argv):
     parser=argparse.ArgumentParser(prog='camwright')
     sub=parser.add_subparsers(dest='command',required=True)
     sample=sub.add_parser('example',help='create the bundled editable exact project');sample.add_argument('--out',type=Path)
-    check=sub.add_parser('check');check.add_argument('project',type=Path)
+    check = sub.add_parser('check', help='check geometry and bound the pitch radius for pressure alone')
+    check.add_argument('project', type=Path)
+    check.add_argument('--summary', action='store_true',
+                       help='return checks, limits and sizing without drawing samples or a temporary receipt')
     export=sub.add_parser('export');export.add_argument('project',type=Path);export.add_argument('--out',type=Path,required=True)
     explore=sub.add_parser('explore');explore.add_argument('project',type=Path)
     explore.add_argument('--base-radii',required=True,help='comma-separated exact mm radii')
@@ -136,8 +139,12 @@ def main(argv):
                 if 'error' not in result and args.out:write_exclusive(args.out,report_bytes(result))
             else:
                 result=calculator.run(args.command,source,identity(source) if args.command=='export' else None)
+                if args.command == 'check' and args.summary and 'error' not in result:
+                    result = {key: result[key] for key in (
+                        'pressure_guide', 'result', 'project_id', 'implementation_version', 'check_limits'
+                    )}
                 if args.command=='export' and 'error' not in result:write_exclusive(args.out,base64.b64decode(result.pop('zip_base64')))
-        print(json.dumps(result,allow_nan=False))
+        print(json.dumps(result, allow_nan=False, indent=2 if getattr(args, 'summary', False) else None))
         return 3 if 'error' in result or result.get('status')=='unfinished' or (args.command=='export' and result.get('summary',{}).get('cad_status')!='pass') else 0
     except (ValueError,KeyError,TypeError,OSError,RecursionError,OverflowError,zipfile.BadZipFile) as exc:
         parser.exit(2,f'camwright: {exc}\n')

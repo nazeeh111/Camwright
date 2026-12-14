@@ -23,3 +23,19 @@ jobs:
       - run: python -m venv .installed
       - run: .installed/bin/python -m pip install --no-index --no-deps dist/*.whl
       - run: .installed/bin/python -I tests/installed_smoke.py
+      - name: Check pressure sizing and downloads in Chrome
+        if: matrix.python == '3.14'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-save --ignore-scripts playwright-core@1.65.0 axe-core@4.12.1
+          .installed/bin/python -I -m camwright --no-browser --port 4477 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:4477/ -o /dev/null
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/browser.cjs
+      - name: Keep synthetic pressure sizing views for review
+        if: always() && matrix.python == '3.14'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: camwright-sizing
+          path: work/screens/*.png
+          retention-days: 7

@@ -34,6 +34,8 @@ class InspectionTests(unittest.TestCase):
                 checked = runner.run("check", project)
                 self.assertEqual(status, checked["result"]["status"])
                 expected = copy.deepcopy(checked["result"])
+                guide = copy.deepcopy(checked["pressure_guide"])
+                checked["pressure_guide"]["trial_base_mm"] = "99999"
                 receipt = checked["inspection_id"]
                 checked["result"]["status"] = "tampered"
                 # A nonfunctional worker after completion proves saving uses the snapshot.
@@ -45,6 +47,9 @@ class InspectionTests(unittest.TestCase):
                 self.assertEqual(project, document["project"])
                 self.assertEqual(identity(project), document["project_id"])
                 self.assertEqual(expected, document["result"])
+                self.assertEqual(guide, document["pressure_guide"])
+                self.assertIn("Minimum pitch for pressure alone", report)
+                self.assertIn(guide["minimum_pitch_mm"]["upper"], report)
                 self.assertEqual(__version__, document["implementation_version"])
                 self.assertEqual({"interval_budget_per_condition": 2048, "maximum_subdivision_depth": 24}, document["check_limits"])
                 self.assertEqual(project["model"], document["model"])
