@@ -23,7 +23,7 @@ Numeric values in projects are exact fixed-decimal strings; `version` is the onl
 | GET `/api/example` | None | Bundled default project |
 | POST `/api/validate` | `{project}` | `{project, project_id, derived}` after complete validation |
 | POST `/api/draft` | `{project}` | `{derived}`; individual bounds apply, cycle closure does not; no geometry/check state |
-| POST `/api/check` | `{project}` | `{project_id, inspection_id, result, derived, preview, implementation_version, check_limits}` |
+| POST `/api/check` | `{project}` | `{project_id, inspection_id, result, derived, preview, pressure_guide, implementation_version, check_limits}` |
 | POST `/api/point` | `{project, angle_deg}` | Visual-only `{angle_deg, lift_mm, cam:[x,y], pitch:[x,y], roller_radius_mm}` |
 | POST `/api/export` | `{project, project_id}` | Complete ZIP after fresh current-input checks, or 409 with no geometry |
 | POST `/api/inspection` | `{project, project_id, inspection_id}` | Saved completed check ZIP, or 409 for a missing/replaced/mismatched snapshot |
@@ -32,6 +32,23 @@ Numeric values in projects are exact fixed-decimal strings; `version` is the onl
 `derived` contains exact rational strings `total_deg_exact`, `remaining_deg_exact`, and `segments` with `segment`, `start_deg_exact`, `end_deg_exact`, `start_mm_exact`, `end_mm_exact`, `motion` (`rise`, `return`, `dwell`). A complete project requires 360° and final zero lift. Draft summaries provide negative remaining degrees for an overfilled cycle.
 
 `result.segments[].checks` contains `pressure`, `convex_pitch`, `roller_curvature`: each has `status` and `boxes`; failure includes `u`, `angle_deg`, bounded `value`; unknown includes `interval`, exact `angle_interval_deg`, and reason `work_or_depth_limit`. Pass leaves are omitted from the UI response and retained in ZIP `checks.json`. The pressure angle field is a configured limit approximation, not an observed maximum.
+
+`pressure_guide` provides a [pressure-only sizing interval](geometry.md#pressure-only-sizing) on a completed check. It survives in the inspection snapshot. It is derived from the validated inputs and carries no authority to export. Example for `examples/rejected.json` inside the package
+
+```json
+{
+  "scope": "pressure_only",
+  "current_pitch_mm": "25",
+  "minimum_pitch_mm": {"lower": "27.020010569", "upper": "27.02001057"},
+  "fixed_roller_mm": "5",
+  "trial_base_mm": "22.021",
+  "would_change_base": true
+}
+```
+
+All dimensions are decimal strings. The displayed interval is rounded outward to nine decimal places, then trailing zeros are removed. The trial uses the unrounded upper enclosure with the exact roller subtracted. The field is `null` if there is no established positive base threshold or rounding upward would leave the admitted range. `would_change_base` compares numeric values to avoid changing an equivalent entered string. Always recheck a trial project.
+
+The installed `camwright check PROJECT --summary` prints just `project_id`, `implementation_version`, `check_limits`, `result` and `pressure_guide` on success. The default output keeps the sampled drawing and cycle details. A calculation error retains the usual error response.
 
 `preview` has `visual_only:true` and `points` containing the point fields above. It retains every join and 33 positions per segment, plus a one-degree grid. It is never evidence for geometric or export Pass.
 
@@ -78,8 +95,8 @@ server's saved inspection receipt; a new selected-project check does.
 ## CAD exchange
 
 A successful geometry ZIP normally also contains `cam.dxf` and `pitch.dxf`.
-Each is an ASCII R2000 closed LWPOLYLINE in the+Z plane, `$INSUNITS=4` (mm), with no
-bulges. Its vertices are exactly the existing certified12-place CSV decimals,
+Each is an ASCII R2000 closed LWPOLYLINE in the +Z plane, `$INSUNITS=4` (mm), with no
+bulges. Its vertices are exactly the existing certified 12-place CSV decimals,
 without the repeated final closure vertex. The CLOSED flag supplies the same
 final certified chord. No coordinate recomputation, Y inversion, spline fitting
 or cutter compensation is introduced. Export metadata records format status;

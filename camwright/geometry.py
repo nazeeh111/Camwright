@@ -38,8 +38,19 @@ class I:
 
     def __mul__(self, other):
         other = as_interval(other)
+        if self.lo == self.hi:
+            return other._scale(self.lo)
+        if other.lo == other.hi:
+            return self._scale(other.lo)
         products = [a * b for a in (self.lo, self.hi) for b in (other.lo, other.hi)]
         return I(min(products), max(products))
+
+    def _scale(self, k):
+        if not k:
+            return I.exact(0)
+        if self.lo == self.hi:
+            return I.exact(self.lo * k)
+        return I(self.lo * k, self.hi * k) if k > 0 else I(self.hi * k, self.lo * k)
 
     __rmul__ = __mul__
 
@@ -52,6 +63,21 @@ class I:
 
 def as_interval(value):
     return value if isinstance(value, I) else I.exact(value)
+
+
+def sqrt_interval(value, digits=32):
+    if value.lo < 0:
+        raise ValueError("square-root interval is negative")
+    denominator = 10**digits
+
+    def floor_root(v):
+        return math.isqrt(v.numerator * denominator**2 // v.denominator)
+
+    lo = floor_root(value.lo)
+    hi = floor_root(value.hi)
+    if hi**2 * value.hi.denominator != value.hi.numerator * denominator**2:
+        hi += 1
+    return I(F(lo, denominator), F(hi, denominator))
 
 
 def atan_reciprocal(q, terms=24):
@@ -123,15 +149,17 @@ def certify(a, *, strict=True, budget=4096, max_depth=24):
     leaves = []
     while stack:
         b, lo, hi, depth = stack.pop()
+        if visited >= budget:
+            return {"status": "unknown", "interval": [str(lo), str(hi)], "boxes": visited}
         visited += 1
-        for t in (lo, (lo + hi) / 2, hi):
-            v = evaluate(a, t)
-            if v.hi < 0 or (strict and v.hi == 0):
-                return {"status": "fail", "u": str(t), "value": [str(v.lo), str(v.hi)], "boxes": visited}
         lower = min(c.lo for c in b)
         if lower > 0 or (not strict and lower >= 0):
             leaves.append([str(lo), str(hi), str(lower)])
             continue
+        for t in (lo, (lo + hi) / 2, hi):
+            v = evaluate(a, t)
+            if v.hi < 0 or (strict and v.hi == 0):
+                return {"status": "fail", "u": str(t), "value": [str(v.lo), str(v.hi)], "boxes": visited}
         if visited >= budget or depth >= max_depth:
             return {"status": "unknown", "interval": [str(lo), str(hi)], "boxes": visited}
         left, right = split(b)

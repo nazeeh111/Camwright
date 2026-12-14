@@ -4,12 +4,14 @@ Each accepted chord stays within the requested distance of its original curve
 over the whole parameter interval. No chord crosses a motion-program join.
 """
 from fractions import Fraction as F
+from functools import lru_cache
 import io
 import csv
 import json
 import math
 
 from . import geometry as cam
+from .geometry import sqrt_interval
 
 
 def absolute(value):
@@ -21,25 +23,21 @@ def squared(value):
     return cam.I(F(low), max(value.lo**2, value.hi**2))
 
 
-def sqrt_interval(value, digits=32):
-    if value.lo < 0:
-        raise ValueError("square-root interval is negative")
-    denominator = 10**digits
-
-    def floor_root(v):
-        return math.isqrt(v.numerator * denominator**2 // v.denominator)
-
-    lo = floor_root(value.lo)
-    hi = floor_root(value.hi)
-    if hi**2 * value.hi.denominator != value.hi.numerator * denominator**2:
-        hi += 1
-    return cam.I(F(lo, denominator), F(hi, denominator))
-
-
 def trigonometry(degrees):
     # Exact degree reduction keeps the Taylor argument in [-pi/4,pi/4].
+    degrees = F(degrees)
     quadrant = math.floor((degrees + 45) / 90)
     reduced = degrees - quadrant * 90
+    cosine, sine = _first_octant(abs(reduced))
+    if reduced < 0:
+        sine = -sine
+    rotation = quadrant % 4
+    return [(cosine, sine), (-sine, cosine), (-cosine, -sine), (sine, -cosine)][rotation]
+
+
+@lru_cache(maxsize=256)
+def _first_octant(reduced):
+    """Share exact enclosures across symmetric vertices of a refined mesh."""
     angle = cam.PI * (reduced / 180)
     sin_coefficients = [cam.I.exact(0) for _ in range(25)]
     cos_coefficients = [cam.I.exact(0) for _ in range(25)]
@@ -52,8 +50,7 @@ def trigonometry(degrees):
     uncertainty = cam.I(-remainder, remainder)
     sine = cam.evaluate(sin_coefficients, angle) + uncertainty
     cosine = cam.evaluate(cos_coefficients, angle) + uncertainty
-    rotation = quadrant % 4
-    return [(cosine, sine), (-sine, cosine), (-cosine, -sine), (sine, -cosine)][rotation]
+    return cosine, sine
 
 
 def serialized(value, digits=12):

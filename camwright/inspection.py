@@ -37,6 +37,14 @@ def render_html(document):
     inputs = [(label, project[key]) for key, label in [
         ("base_radius", "Base radius (mm)"), ("roller_radius", "Roller radius (mm)"),
         ("maximum_pressure_slope", "Maximum pressure slope"), ("tolerance_mm", "Requested export deviation (mm)")]]
+    if guide := document.get("pressure_guide"):
+        bound = guide["minimum_pitch_mm"]
+        inputs.extend([
+            ("Zero-lift pitch radius (mm)", guide["current_pitch_mm"]),
+            ("Minimum pitch for pressure alone (mm)", f'{bound["lower"]} to {bound["upper"]}'),
+            ("Trial base at fixed roller (mm, 0.001 mm steps)",
+             guide["trial_base_mm"] or "No positive trial within input limits"),
+        ])
     motion = [(i+1, row["span_deg"], row["end_mm"], summary["start_deg_exact"],
                summary["end_deg_exact"], summary["motion"]) for i, (row, summary) in
               enumerate(zip(project["segments"], document["derived"]["segments"]))]
@@ -53,7 +61,7 @@ def render_html(document):
             conditions.append((row["segment"]+1, LABELS.get(key, key), STATES.get(check["status"], check["status"]),
                                check["boxes"], '; '.join(evidence) or 'Continuous interval check completed'))
     body = (table("Recorded implementation and limits", ["Field", "Value"], metadata) +
-            table("Exact entered dimensions", ["Field", "Entered string"], inputs) +
+            table("Entered dimensions and pressure sizing", ["Field", "Entered string"], inputs) +
             table("Motion cycle", ["Segment", "Entered span (degrees)", "Entered end lift (mm)",
                                    "Exact start (degrees)", "Exact end (degrees)", "Motion"], motion) +
             table("Native geometric conditions", ["Segment", "Condition", "Status", "Intervals examined", "Evidence"], conditions))
@@ -66,6 +74,7 @@ def render_html(document):
 <p><strong>Saved observation · ''' + text(STATES.get(result["status"], result["status"])) + '''</strong></p>
 <p>This records the completed native geometric check under the recorded model and limits. It is not a current workspace result or hardware approval. No geometry export or export-tolerance Pass is established by this inspection.</p>
 <p>Pass means the condition was established under the geometric model. Fail includes a witness. Unresolved means the work or depth limit could not establish a result; it never means Pass. Exact fractions are preserved below. The requested export deviation is an input, not an achieved bound.</p>
+<p>The pressure sizing guide covers the motion and slope limit only. Run a new geometric check on any trial base to assess pitch convexity and roller curvature before export.</p>
 <p>This readonly report works offline. Use Tab to focus a table and arrow keys to scroll on a narrow screen. The adjacent inspection.json contains the exact entered project strings and the native result. To reuse inputs, save its project object as a project JSON and open it in Camwright, then check again.</p>
 ''' + body + '\n</main></body></html>\n'
 

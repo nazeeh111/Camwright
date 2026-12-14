@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Camwright</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/styles.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Camwright · Roller cam workbench</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/styles.css"></head>
 <body>
-<header><strong>Camwright</strong><span>In-line radial roller cam · 3-4-5 motion</span></header>
+<header><strong><img src="/favicon.svg" width="26" height="26" alt="">Camwright</strong><span>In-line radial roller cam · 3-4-5 motion</span></header>
 <main>
 <div class="toolbar"><h1>Cam profile</h1><div class="actions"><button id="undo" disabled>Undo</button><button id="open">Open project</button><button id="save">Save project</button><button id="example">Example</button></div></div>
-<div class="first-run"><p><strong>Motion in. Cam profile out.</strong> The bundled cycle lifts a roller follower 20 mm. Its 25 mm base radius passes the geometry check; try 20 mm to expose the pressure limit.</p><nav aria-label="Workspace sections"><a href="#dimensions-heading">Edit motion &amp; dimensions</a><a href="#drawing-heading">Inspect profile</a><a href="#results-heading">Read checks</a><a href="#sizing-heading">Explore radius pairs</a></nav></div>
+<div class="first-run"><p><strong>Try a smaller base.</strong> Change 25 to 20 mm and check the bundled cycle. Follow the pressure guide to try a new base with the same roller.</p><nav aria-label="Workspace sections"><a href="#dimensions-heading">Edit motion &amp; dimensions</a><a href="#drawing-heading">Inspect profile</a><a href="#results-heading">Read checks</a><a href="#sizing-heading">Explore radius pairs</a></nav></div>
 <p id="notice" role="status" aria-live="polite" hidden></p>
 <p id="check-announcement" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
 <div class="workspace">
@@ -14,16 +14,25 @@
 <div class="dimensions">
 <label>Base radius (mm)<input id="base" type="text" inputmode="decimal" maxlength="32"></label>
 <label>Roller radius (mm)<input id="roller" type="text" inputmode="decimal" maxlength="32"></label>
-<label>Maximum pressure slope<input id="slope" type="text" inputmode="decimal" maxlength="32"><span id="angle-equivalent" class="hint">Exact slope; approximate angle shown after checking.</span></label>
+<label>Maximum pressure slope<input id="slope" type="text" inputmode="decimal" maxlength="32"><span id="angle-equivalent" class="hint">The angle estimate appears after checking.</span></label>
 <label>Export deviation (mm)<input id="tolerance" type="text" inputmode="decimal" maxlength="32"><span class="hint">Maximum continuous-curve deviation.</span></label>
 </div>
 <h2>Motion cycle</h2>
 <p class="narrow-scroll-hint">Scroll the table sideways to reorder or remove segments.</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Motion segments. Scroll horizontally on narrow screens."><table><thead><tr><th>Segment</th><th>Span (°)</th><th>End lift (mm)</th><th>Start (°)</th><th>Motion</th><th><span class="sr-only">Reorder or remove</span></th></tr></thead><tbody id="segments"></tbody></table></div>
 <div class="motion-actions"><button id="add">Add segment</button><span id="cycle-total" class="hint"></span></div>
-<p class="hint">Positive spans, exactly 360°, final lift 0 mm. Fixed-decimal inputs; no scientific notation.</p>
+<p class="hint">Use positive spans totaling 360° and end at 0 mm. Enter plain decimals.</p>
 <div class="check-actions"><button id="check" class="primary">Check geometry</button><button id="inspection" disabled>Save inspection</button><button id="export" disabled>Export profile ZIP</button></div>
-<p class="hint">Save a completed Pass, Fail or Unresolved check as a readonly offline report with exact inputs. Profile export requires a fresh Pass and tolerance bounds.</p>
+<section id="pressure-guide" aria-labelledby="pressure-title" hidden>
+  <h3 id="pressure-title">Pressure sizing</h3>
+  <dl>
+    <div><dt>Current pitch at zero lift</dt><dd id="pitch-now"></dd></div>
+    <div><dt>Minimum pitch for pressure alone</dt><dd id="pitch-limit"></dd></div>
+  </dl>
+  <p id="trial-note"></p>
+  <button id="try-base" aria-describedby="trial-note" hidden disabled></button>
+</section>
+<p class="hint">Save any completed check as an offline inspection. Export requires a fresh Pass and bounded profile error.</p>
 </section>
 <section class="drawing" aria-labelledby="drawing-heading">
 <div class="plot-heading"><h2 id="drawing-heading" tabindex="-1">Profile</h2><span class="hint">mm · +X at 0° · counterclockwise</span></div>

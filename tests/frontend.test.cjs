@@ -79,6 +79,7 @@ function harness(result, hooks = {}) {
   const project = JSON.parse(fs.readFileSync(path.join(directory, '..', 'examples', 'accepted.json'), 'utf8'));
   const data = {
     result, project_id: 'project', inspection_id: 'inspection',
+    pressure_guide: hooks.guide,
     derived: {total_deg_exact: '360', remaining_deg_exact: '0', segments: [
       {start_deg_exact: '0', end_deg_exact: '120', end_mm_exact: '20', motion: 'rise'},
       {start_deg_exact: '120', end_deg_exact: '180', end_mm_exact: '20', motion: 'dwell'},
@@ -316,4 +317,52 @@ test('a late cancellation error cannot overwrite a newer grid operation',async()
   first.resolve(gridFixture());await old;const fresh=app.get('grid-explore').click();await flush();const status=app.get('grid-status').textContent;
   cancel.reject(new Error('old-cancel-error'));await stopping;assert.equal(app.get('grid-status').textContent,status);
   second.resolve(gridFixture());await fresh;assert.ok(app.run('gridReport'));
+});
+
+const pressureGuide = {
+  current_pitch_mm: '25', fixed_roller_mm: '+005.000',
+  minimum_pitch_mm: {lower: '27.020010569', upper: '27.02001057'},
+  trial_base_mm: '22.021', would_change_base: true
+};
+
+test('pressure sizing edits just the base, restores focus and preserves one-step undo', async () => {
+  const app = harness(result('fail'), {guide: pressureGuide});
+  app.run("project.roller_radius='+005.000';project.base_radius='20';renderInputs()");
+  const before = app.run('copy(project)');
+  await app.get('check').click();
+  assert.equal(app.get('pressure-guide').hidden, false);
+  assert.equal(app.get('pitch-limit').textContent, '27.020010569 to 27.02001057 mm');
+  assert.match(app.get('check-announcement').textContent, /22\.021 mm trial/);
+  assert.equal(app.get('try-base').disabled, false);
+  await app.get('try-base').click();
+  assert.deepEqual(app.run('copy(project)'), {...before, base_radius: '22.021'});
+  assert.equal(app.document.activeElement, app.get('check'));
+  assert.equal(app.get('pressure-guide').hidden, true);
+  for (const id of ['try-base', 'inspection', 'export']) assert.equal(app.get(id).disabled, true);
+  assert.match(app.get('notice').textContent, /Check geometry/);
+  await app.get('undo').click();
+  assert.deepEqual(app.run('copy(project)'), before);
+});
+
+test('failed retries invalidate a previous pass, receipt and pressure suggestion', async () => {
+  let calls = 0;
+  const app = harness(result(), {guide: pressureGuide, request(path) {
+    if (path === '/api/check' && ++calls === 2) throw new Error('Worker unavailable');
+  }});
+  await app.get('check').click();
+  assert.equal(app.get('export').disabled, false);
+  await app.get('check').click();
+  assert.match(app.get('notice').textContent, /Worker unavailable/);
+  for (const id of ['try-base', 'inspection', 'export', 'cursor']) assert.equal(app.get(id).disabled, true);
+  assert.equal(app.get('pressure-guide').hidden, true);
+  await app.get('check').click();
+  assert.equal(app.get('export').disabled, false);
+});
+
+test('a pressure floor outside the permitted base range has no trial action', async () => {
+  const app = harness(result('fail'), {guide: {...pressureGuide, trial_base_mm: null, would_change_base: false}});
+  await app.get('check').click();
+  assert.equal(app.get('try-base').hidden, true);
+  assert.equal(app.get('try-base').disabled, true);
+  assert.match(app.get('trial-note').textContent, /No positive trial/);
 });

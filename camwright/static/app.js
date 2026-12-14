@@ -36,7 +36,32 @@ async function request(path, body, raw) {
 function remember() {
   history.push(copy(project)); if(history.length>100)history.shift(); $('undo').disabled=false;
 }
+function showPressureGuide(guide) {
+  $('pressure-guide').hidden = !guide;
+  $('try-base').hidden = !guide?.would_change_base;
+  if (!guide) return;
+  const {lower, upper} = guide.minimum_pitch_mm;
+  $('pitch-now').textContent = `${guide.current_pitch_mm} mm`;
+  $('pitch-limit').textContent = lower === upper ? `${lower} mm` : `${lower} to ${upper} mm`;
+  if (guide.would_change_base) {
+    $('try-base').textContent = `Try ${guide.trial_base_mm} mm base`;
+    $('trial-note').textContent = `Keep the ${guide.fixed_roller_mm} mm roller and round the base up to 0.001 mm steps. Check the trial for convexity and roller curvature before export.`;
+  } else {
+    $('trial-note').textContent = guide.trial_base_mm
+      ? 'This base matches the pressure trial. Check the separate curvature and convexity results below.'
+      : 'No positive trial is suggested at this roller size. The pressure threshold may lie below the roller radius or beyond the input range.';
+  }
+}
+$('try-base').addEventListener('click', () => {
+  if (checkBusy || gridOperation || exportBusy || checked?.revision !== revision) return;
+  const guide = checked.pressure_guide;
+  if (!guide?.would_change_base) return;
+  edit(() => { project.base_radius = guide.trial_base_mm; });
+  notice(`Base set to ${guide.trial_base_mm} mm. Check geometry to test this draft or use Undo to restore the last base.`);
+  $('check').focus();
+});
 function changed() {
+  showPressureGuide();
   revision++; dirty=true;if(checked){$('stale').textContent='Inputs changed · previous result';$('stale').hidden=false;}
   $('check-announcement').textContent='';
   $('profile-status').textContent=checked?`Stale · previous ${states[checked.result.status]}`:'Not checked';$('profile-status').className='unknown';$('profile-witness').hidden=true;
@@ -46,7 +71,7 @@ function changed() {
   $('cursor').disabled=true; $('cursor-values').replaceChildren();
   derived=[];document.querySelectorAll('.derived-start,.derived-motion').forEach(e=>e.textContent='—');
   $('cycle-total').textContent='Cycle edited · validate with Check geometry';
-  $('angle-equivalent').textContent='Exact slope; approximate angle shown after checking.';
+  $('angle-equivalent').textContent='The angle estimate appears after checking.';
   notice('');invalidateGrid();
 }
 function edit(mutator, focusTarget) {
@@ -90,12 +115,13 @@ function showDerived(data) {
   $('cycle-total').textContent=`${data?.total_deg_exact??'360'}° · ${data?.remaining_deg_exact??'0'}° remaining · end lift ${derived.at(-1)?.end_mm_exact??'0'} mm`;
 }
 function replaceProject(next,data,saved=false) {
+  showPressureGuide();
   if(project)remember();project=copy(next);derived=data?.segments||[];revision++;checked=null;dirty=!saved;focusSnapshot=null;
   renderInputs();showDerived(data);for(const id of ['base','roller','slope','tolerance','save','example'])$(id).disabled=false;$('check').disabled=checkBusy;$('undo').disabled=!history.length;$('overall').textContent='Not checked';$('overall').className='';$('profile-status').textContent='Not checked';$('profile-status').className='';$('profile-witness').hidden=true;$('stale').hidden=true;
   $('check-announcement').textContent='';
   $('check-details').textContent='Check the current motion cycle and dimensions.';$('export').disabled=true;$('cursor').disabled=true;$('cursor').value=0;$('cursor-angle').value='0°';
   updateInspectionButton();
-  $('angle-equivalent').textContent='Exact slope; approximate angle shown after checking.';$('cursor-values').replaceChildren();$('profile').replaceChildren(svg('text',{x:260,y:210,'text-anchor':'middle'}));$('profile').firstChild.textContent='Check geometry to draw the profile.';$('displacement').replaceChildren();$('export-status').hidden=true;invalidateGrid();
+  $('angle-equivalent').textContent='The angle estimate appears after checking.';$('cursor-values').replaceChildren();$('profile').replaceChildren(svg('text',{x:260,y:210,'text-anchor':'middle'}));$('profile').firstChild.textContent='Check geometry to draw the profile.';$('displacement').replaceChildren();$('export-status').hidden=true;invalidateGrid();
 }
 function approximate(value){const parts=String(value).split('/');return Number(parts[0])/(parts.length>1?Number(parts[1]):1);}
 function witnessText(item) {
@@ -186,14 +212,28 @@ async function validate(raw) {return(await request('/api/validate',{project},raw
 $('check').addEventListener('click',async()=>{
   if(checkBusy||gridOperation||exportBusy)return;const current=copy(project),expected=revision;checkBusy=true;$('check').disabled=true;$('check').textContent='Checking…';$('export').disabled=true;notice('');$('profile-status').textContent='Checking geometry…';$('profile-status').className='unknown';$('profile-witness').hidden=true;if(checked){$('stale').textContent='Checking · previous result';$('stale').hidden=false;}
   $('check-announcement').textContent='';
-  if(checked)checked.inspection_id=null;updateInspectionButton();gridControls();
+  // A failed retry must not revive an earlier Pass or its sizing action.
+  if (checked) {
+    checked.inspection_id = null;
+    checked.revision = -1;
+  }
+  $('cursor').disabled = true;
+  clearTimeout(cursorTimer);
+  cursorRevision++;
+  showPressureGuide();
+  updateInspectionButton();
+  gridControls();
   try{
     const data=await(await request('/api/check',{project:current})).json();
     if(expected!==revision){notice('Inputs changed during checking. Check the current draft.');return;}
     checked={...data,revision:expected,project:current};showDerived(data.derived);renderResults(data.result);drawPreview(data.preview);$('stale').hidden=true;
     $('angle-equivalent').textContent=`≈ ${data.result.pressure_angle_limit_deg_approx.toFixed(3)}° (display only)`;
     $('export').disabled=data.result.status!=='pass';
+    showPressureGuide(data.pressure_guide);
     announceResult(data.result);
+    if (data.pressure_guide?.would_change_base) {
+      $('check-announcement').textContent += ` Pressure sizing offers a ${data.pressure_guide.trial_base_mm} mm trial base.`;
+    }
   }catch(error){notice(error.message);$('profile-status').textContent=checked?`Stale · previous ${states[checked.result.status]}`:'Not checked';$('profile-status').className='unknown';if(checked){$('stale').textContent='Check failed · previous result';$('stale').hidden=false;}}finally{checkBusy=false;$('check').disabled=false;$('check').textContent='Check geometry';updateInspectionButton();gridControls();}
 });
 $('cursor').addEventListener('input',()=>setCursor(Number($('cursor').value)));
@@ -242,6 +282,7 @@ function gridFresh() {
 function gridControls() {
   const busy=!!gridOperation||checkBusy||exportBusy;
   $('check').disabled=busy||!project;
+  $('try-base').disabled=busy || checked?.revision !== revision || !checked?.pressure_guide?.would_change_base;
   $('export').disabled=busy||!checked||checked.revision!==revision||checked.result.status!=='pass';
   $('grid-explore').disabled=busy||!project;
   $('grid-use').disabled=busy||!gridFresh()||!gridReport.selection;

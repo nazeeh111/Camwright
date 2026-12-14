@@ -88,7 +88,8 @@ class Calculator:
                                 "check_limits": result["check_limits"], "worker_deadline_seconds": self.deadline,
                                 "model": project["model"], "units": project["units"],
                                 "angle_units": project["angle_units"], "project": project,
-                                "result": result["result"], "derived": result["derived"]}
+                                "result": result["result"], "derived": result["derived"],
+                                "pressure_guide": result["pressure_guide"]}
                     snapshot = json.dumps(document, separators=(",", ":"), allow_nan=False).encode()
                     if len(snapshot) > MAX_INSPECTION_BYTES:
                         return refused("output_limit", "Inspection exceeds the bounded record size")
