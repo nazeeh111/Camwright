@@ -75,6 +75,14 @@ python3 -m camwright export trial.json --out trial.zip
 python3 -m camwright replay trial.zip
 ```
 
+To resize that failing cam, export the passing profile, and read the CSV and DXF files back with the standard library:
+
+```sh
+python3 examples/csv_dxf_profile_check.py
+```
+
+It runs in a temporary directory and needs Python 3.12 or newer.
+
 Inspect `result.status` and `pressure_guide` in the first response. Expect `fail` on that original input. The selected trial is checked again on export. Replay checks every saved member against fresh output and reports `verified-replay`.
 
 ### Edit the cycle
